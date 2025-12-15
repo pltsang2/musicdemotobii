@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>眼動儀版：大調與小調遊戲</title>
+    <style>
+        /* --- 基礎設定 --- */
+        body {
+            background-color: #000000;
+            color: #FFFF00;
+            font-family: 'Arial', 'Heiti TC', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+            box-sizing: border-box;
+            text-align: center;
+            /* 防止行動裝置上長按出現選單 */
+            -webkit-touch-callout: none; 
+            user-select: none;
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin: 10px 0;
+        }
+
+        /* --- 眼動儀專用按鈕樣式 --- */
+        
+        /* 通用按鈕基礎 */
+        .eye-gaze-btn {
+            position: relative; /* 為內部的絕對定位元素定位 */
+            overflow: hidden;   /* 確保填充動畫不溢出 */
+            border: 6px solid #FFFFFF;
+            border-radius: 30px;
+            cursor: pointer; /* 雖然是眼動，但保留鼠標樣式 */
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.3s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            /* 確保內容在填充層之上 */
+            z-index: 1; 
+        }
+        
+        /* 按鈕內容包裝器，確保文字在填充層上方 */
+        .btn-content {
+            position: relative;
+            z-index: 3;
+            pointer-events: none; /* 讓事件穿透到 button 元素 */
+        }
+
+        /* 重要：懸停觸發的視覺填充層 (Dwell Fill Overlay) 
+           使用 CSS transition 來達成平滑動畫
+        */
+        .eye-gaze-btn::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%; /* 初始高度為 0 */
+            /* 使用半透明白色作為填充色，確保對比度 */
+            background-color: rgba(255, 255, 255, 0.6); 
+            z-index: 2;
+            /* 默認快速退回，當添加 .dwelling class 時覆蓋此設定 */
+            transition: height 0.2s ease-out; 
+        }
+
+        /* 當 JavaScript 添加此 class 時，開始 2 秒的填充動畫 */
+        .eye-gaze-btn.dwelling::before {
+            height: 100%;
+            transition: height 2.0s linear; /* 2秒線性填充 */
+        }
+
+        /* --- 視線掃過時的即時高亮回饋 (Hover Highlight) --- */
+        .eye-gaze-btn:hover:not(:disabled) {
+            transform: scale(1.05); /* 輕微放大 */
+            box-shadow: 0 0 30px #FFFF00; /* 黃色發光 */
+            border-color: #FFFF00;
+        }
+        
+        /* 禁用狀態 */
+        .eye-gaze-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* --- 個別按鈕設定 --- */
+
+        /* 播放按鈕 */
+        #playBtn {
+            background-color: #333333;
+            color: #FFFFFF;
+            font-size: 2rem;
+            padding: 20px;
+            width: 60vw;  /* 佔據較大寬度 */
+            height: 15vh; /* 固定高度 */
+            margin-bottom: 30px;
+        }
+
+        /* 選項容器 */
+        .options-container {
+            display: flex;
+            /* 極大的間隙，防止誤觸 */
+            gap: 10vw; 
+            width: 95vw;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 答案按鈕 - 巨大化 */
+        .answer-btn {
+            width: 40vw;  /* 佔據螢幕寬度 40% */
+            height: 50vh; /* 佔據螢幕高度 50% */
+            font-size: 2.5rem;
+        }
+
+        /* 大調 - 太陽 */
+        #btnMajor {
+            background-color: #FFD700; /* 金黃色 */
+            color: #000000;
+        }
+
+        /* 小調 - 雨雲 */
+        #btnMinor {
+            background-color: #4682B4; /* 鋼藍色 */
+            color: #FFFFFF;
+        }
+
+        .icon {
+            font-size: 6rem; /* 更大的圖示 */
+            margin-bottom: 20px;
+            display: block;
+        }
+
+        #feedback {
+            margin-top: 20px;
+            font-size: 2rem;
+            min-height: 2.5rem;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px #000000;
+        }
+
+        /* 針對較小螢幕的調整，保持按鈕巨大 */
+        @media (max-height: 600px) {
+            .answer-btn {
+                height: 40vh;
+            }
+            .icon { font-size: 4rem; }
+            h1 { font-size: 1.5rem; margin: 5px 0;}
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎵 音樂聽辨 (眼動儀版)</h1>
+    
+    <button id="playBtn" class="eye-gaze-btn" onclick="playQuestion()" 
+            onmouseenter="startDwell(this.id)" onmouseleave="cancelDwell(this.id)">
+        <div class="btn-content">
+            🔊 播放聲音 / 下一題
+        </div>
+    </button>
+
+    <div class="options-container">
+        <button id="btnMajor" class="eye-gaze-btn answer-btn" onclick="checkAnswer('major')" disabled
+                onmouseenter="startDwell(this.id)" onmouseleave="cancelDwell(this.id)">
+            <div class="btn-content">
+                <span class="icon">🌞</span>
+                開心 (大調)
+            </div>
+        </button>
+        
+        <button id="btnMinor" class="eye-gaze-btn answer-btn" onclick="checkAnswer('minor')" disabled
+                onmouseenter="startDwell(this.id)" onmouseleave="cancelDwell(this.id)">
+            <div class="btn-content">
+                <span class="icon">🌧️</span>
+                傷心 (小調)
+            </div>
+        </button>
+    </div>
+
+    <div id="feedback" aria-live="assertive">準備好了嗎？請看「播放聲音」</div>
+
+    <script>
+        // --- 眼動儀懸停觸發邏輯 (Dwell Click Logic) ---
+        
+        let dwellTimer = null;
+        const DWELL_TIME_MS = 2000; // 觸發時間：2000毫秒 (2秒)
+
+        // 當視線進入按鈕時觸發
+        function startDwell(btnId) {
+            const btn = document.getElementById(btnId);
+            // 如果按鈕是禁用狀態，不觸發懸停
+            if (btn.disabled) return;
+
+            // 清除可能存在的舊計時器
+            if (dwellTimer) clearTimeout(dwellTimer);
+
+            // 添加 CSS class 開始視覺填充動畫
+            btn.classList.add('dwelling');
+
+            // 設定計時器，時間到後執行點擊
+            dwellTimer = setTimeout(() => {
+                // 觸發原生點擊事件
+                btn.click(); 
+                // 點擊後重置狀態
+                cancelDwell(btnId); 
+            }, DWELL_TIME_MS);
+        }
+
+        // 當視線離開按鈕時觸發
+        function cancelDwell(btnId) {
+            // 清除計時器，取消點擊
+            if (dwellTimer) {
+                clearTimeout(dwellTimer);
+                dwellTimer = null;
+            }
+            
+            const btn = document.getElementById(btnId);
+            if (btn) {
+                 // 移除 CSS class，視覺填充會迅速退回
+                btn.classList.remove('dwelling');
+            }
+        }
+
+
+        // --- (以下為原有的音樂遊戲核心邏輯，未做大幅修改) ---
+
+        let audioCtx;
+        let currentType = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-HK';
+            utterance.rate = 1.0;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function playNote(freq, type, startTime, duration, vol) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0, startTime);
+            gain.gain.linearRampToValueAtTime(vol, startTime + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + duration);
+        }
+
+        function playChord(isMajor) {
+            initAudio();
+            const now = audioCtx.currentTime;
+            const root = 261.63 * Math.pow(2, (Math.floor(Math.random() * 4) - 1) / 12); 
+            const thirdInterval = isMajor ? 4 : 3;
+            const fifthInterval = 7;
+            const note1 = root;
+            const note2 = root * Math.pow(2, thirdInterval / 12);
+            const note3 = root * Math.pow(2, fifthInterval / 12);
+
+            // 稍微調整音色和音量，讓聲音更飽滿
+            playNote(note1, 'triangle', now, 2.0, 0.4);
+            playNote(note2, 'triangle', now + 0.4, 2.0, 0.4);
+            playNote(note3, 'triangle', now + 0.8, 2.0, 0.4);
+            
+            playNote(note1, 'sine', now + 1.2, 2.5, 0.5);
+            playNote(note2, 'sine', now + 1.2, 2.5, 0.5);
+            playNote(note3, 'sine', now + 1.2, 2.5, 0.5);
+        }
+
+        function playQuestion() {
+            // 播放時先禁用所有按鈕，防止重複觸發
+            document.getElementById('playBtn').disabled = true;
+            document.getElementById('btnMajor').disabled = true;
+            document.getElementById('btnMinor').disabled = true;
+
+            currentType = Math.random() > 0.5 ? 'major' : 'minor';
+            
+            document.getElementById('feedback').innerText = "仔細聽...是開心還是傷心？";
+            document.getElementById('feedback').style.color = "#FFFF00";
+            
+            playChord(currentType === 'major');
+
+            // 音樂播放約 3.5 秒後啟用答案按鈕
+            setTimeout(() => {
+                document.getElementById('btnMajor').disabled = false;
+                document.getElementById('btnMinor').disabled = false;
+                 // 播放鍵保持禁用直到回答問題，強迫學生作答
+            }, 3500);
+        }
+
+        function checkAnswer(selection) {
+            const feedbackEl = document.getElementById('feedback');
+            
+            // 暫時禁用按鈕防止快速連點
+            document.getElementById('btnMajor').disabled = true;
+            document.getElementById('btnMinor').disabled = true;
+
+            if (selection === currentType) {
+                const msg = selection === 'major' ? "答對了！是開心的太陽！" : "答對了！是傷心的下雨！";
+                feedbackEl.innerText = "⭕ " + msg;
+                feedbackEl.style.color = "#00FF00";
+                speak(msg);
+                playSuccessSound();
+                // 答對後啟用播放鍵換下一題
+                setTimeout(() => {
+                    document.getElementById('playBtn').disabled = false;
+                     feedbackEl.innerText = "請看「下一題」繼續";
+                }, 2000);
+            } else {
+                const msg = "不對喔，再聽一次看看！";
+                feedbackEl.innerText = "❌ " + msg;
+                feedbackEl.style.color = "#FF4500";
+                speak(msg);
+                playErrorSound();
+                 // 答錯後，稍後重新啟用答案按鈕讓學生重試
+                setTimeout(() => {
+                    document.getElementById('btnMajor').disabled = false;
+                    document.getElementById('btnMinor').disabled = false;
+                    feedbackEl.innerText = "再試一次，是開心還是傷心？";
+                }, 2500);
+            }
+        }
+
+        function playSuccessSound() {
+            initAudio();
+            const now = audioCtx.currentTime;
+            playNote(523.25, 'sine', now, 0.2, 0.6);
+            playNote(659.25, 'sine', now + 0.15, 0.4, 0.6);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const now = audioCtx.currentTime;
+            playNote(220, 'sawtooth', now, 0.4, 0.3);
+            playNote(196, 'sawtooth', now + 0.3, 0.6, 0.3);
+        }
+
+    </script>
+</body>
+</html>
